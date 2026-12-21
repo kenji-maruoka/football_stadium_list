@@ -71,21 +71,24 @@ function render(){
       +'<label for="f-addr">住所（一覧の都道府県分類に使います）</label><input id="f-addr" value="'+esc(e.address)+'" placeholder="例：東京都〇〇区…">'
       +'<p class="note">経路検索は、住所ではなく名前で行います。</p>'
       +'<p class="k" style="margin-top:12px">使用リーグ（複数選択できます）</p><div>'+LGOPTS.map((l,i)=>'<button type="button" class="chip'+(lgOn(l)?' on':'')+'" onclick="toggleLg('+i+')">'+esc(l)+'</button>').join('')+'</div><p class="note">複数選択できます。上のリーグ以外は「その他」を選びます。</p>'
+      +'<label for="f-cap">収容人数（人）</label><input id="f-cap" type="number" inputmode="numeric" min="0" value="'+esc(e.capacity)+'" placeholder="例：40000">'
+      +'<div class="row"><div style="flex:1;min-width:0"><label for="f-turf">芝</label><select id="f-turf">'+opts(['','天然','人工'],e.turf)+'</select></div><div style="flex:1;min-width:0"><label for="f-park">駐車場</label><select id="f-park">'+opts(['','あり','なし'],e.parking)+'</select></div></div>'
+      +'<label for="f-url">URL（公式サイトなど）</label><input id="f-url" type="url" inputmode="url" value="'+esc(e.url)+'" placeholder="https://">'
       +'<label for="f-memo">メモ</label><textarea id="f-memo" placeholder="駐車場、更衣室など">'+esc(e.memo)+'</textarea></div>'
       +'<button class="btn primary" onclick="commit()">保存</button>';
   }else if(view==='import'){
     a.innerHTML='<header><button class="back" onclick="go(\'list\')">‹ 一覧</button><h1>CSVから一括登録</h1></header>'
       +(importMsg?'<div class="card"><b>'+esc(importMsg)+'</b></div>':'')
-      +'<div class="card"><p class="k">CSVの書き方（1行に1件）</p><pre style="margin:0 0 8px;overflow-x:auto;font-size:13px">名前,住所,使用リーグ,メモ\n〇〇スポーツパーク,東京都〇〇区1-2-3,U-12リーグ/社会人3部,"駐車場あり, 更衣室あり"</pre>'
-      +'<p class="note">列の順番は「名前,住所,使用リーグ,メモ」です。住所・使用リーグ・メモは省略できます（後ろの列だけ書く場合は、前の列を空にしておきます）。使用リーグが複数あるときは「/」で区切ります。1行目が「名前」で始まる見出し行があると、列名を読み取って順番を自動で合わせます（旧形式の「名前,住所,メモ」も読めます）。同じ名前・住所の行は登録しません。文字コードはUTF-8とShift_JIS（Excel保存）に対応しています。</p></div>'
+      +'<div class="card"><p class="k">CSVの書き方（1行に1件）</p><pre style="margin:0 0 8px;overflow-x:auto;font-size:13px">名前,住所,使用リーグ,収容人数,芝,駐車場,URL,メモ\n〇〇スタジアム,東京都〇〇区1-2-3,J1/JFL,40000,天然,あり,https://example.com,"屋根あり, 最寄り駅から徒歩10分"</pre>'
+      +'<p class="note">列の順番は「名前,住所,使用リーグ,収容人数,芝,駐車場,URL,メモ」です。名前以外は省略できます（途中の列を飛ばして後ろの列を書く場合は、カンマで列を空けます）。収容人数は数字、芝は「天然」か「人工」、駐車場は「あり」か「なし」で書きます。使用リーグが複数あるときは「/」で区切ります。1行目が「名前」で始まる見出し行があると、列名を読み取って順番を自動で合わせます（旧形式の「名前,住所,メモ」も読めます）。同じ名前・住所の行は登録しません。文字コードはUTF-8とShift_JIS（Excel保存）に対応しています。</p></div>'
       +'<div class="card"><label for="f-csv">CSVファイルを選ぶ</label><input id="f-csv" type="file" accept=".csv,.txt,text/csv" onchange="importFile(this.files[0])">'
-      +'<label for="f-paste">または、ここに貼り付けて登録</label><textarea id="f-paste" placeholder="名前,住所,使用リーグ,メモ"></textarea></div>'
+      +'<label for="f-paste">または、ここに貼り付けて登録</label><textarea id="f-paste" placeholder="名前,住所,使用リーグ,収容人数,芝,駐車場,URL,メモ"></textarea></div>'
       +'<button class="btn primary" onclick="importText($(\'f-paste\').value)">貼り付けた内容を登録</button>';
   }else if(view==='detail'){
     const f=fields.find(x=>x.id===curId);
     if(!f){go('list');return;}
     a.innerHTML='<header><button class="back" onclick="go(\'list\')">‹ 一覧</button><h1>'+esc(f.name)+'</h1></header>'
-      +'<div class="card"><p class="k">住所</p><p class="v">'+esc(f.address||'未登録')+'</p><p class="k">使用リーグ</p><p class="v">'+esc(f.league||'未登録')+'</p><p class="k">メモ</p><p class="v" style="margin:0">'+esc(f.memo||'なし')+'</p></div>'
+      +'<div class="card"><p class="k">住所</p><p class="v">'+esc(f.address||'未登録')+'</p><p class="k">使用リーグ</p><p class="v">'+esc(f.league||'未登録')+'</p><p class="k">収容人数</p><p class="v">'+(f.capacity?(+f.capacity).toLocaleString()+'人':'未登録')+'</p><p class="k">芝</p><p class="v">'+esc(f.turf||'未登録')+'</p><p class="k">駐車場</p><p class="v">'+esc(f.parking||'未登録')+'</p><p class="k">URL</p><p class="v">'+urlHtml(f.url)+'</p><p class="k">メモ</p><p class="v" style="margin:0">'+esc(f.memo||'なし')+'</p></div>'
       +'<a class="btn primary" href="'+mapUrl(f)+'" target="_blank" rel="noopener">🗺 現在地からGoogleマップで経路を開く</a>'
       +'<div class="row"><button class="btn" onclick="startEdit(\''+f.id+'\')">編集</button>'
       +(confirmDel?'<button class="btn danger" onclick="del()">本当に削除</button>':'<button class="btn danger" onclick="confirmDel=true;render()">削除</button>')+'</div>';
@@ -93,14 +96,14 @@ function render(){
 }
 function startEdit(id){
   const f=id?fields.find(x=>x.id===id):null;
-  editing=f?{...f}:{id:null,name:'',address:'',league:'',memo:''};
+  editing=f?{...f}:{id:null,name:'',address:'',league:'',capacity:'',turf:'',parking:'',url:'',memo:''};
   editing.ls=leaguesOf(editing);
   view='edit';render();window.scrollTo(0,0);
 }
 function commit(){
   const name=$('f-name').value.trim();
   if(!name){$('f-name').focus();$('f-name').placeholder='名前を入力してください';return;}
-  const d={name,address:$('f-addr').value.trim(),league:editing.ls.join(' / '),memo:$('f-memo').value.trim()};
+  const d={name,address:$('f-addr').value.trim(),league:editing.ls.join(' / '),capacity:normCap($('f-cap').value),turf:$('f-turf').value,parking:$('f-park').value,url:normUrl($('f-url').value),memo:$('f-memo').value.trim()};
   if(editing.id){const i=fields.findIndex(x=>x.id===editing.id);fields[i]={...fields[i],...d};save();go('detail',editing.id);}
   else{const id='f'+Date.now().toString(36);fields.push({id,...d});save();go('list');}
 }
@@ -127,7 +130,14 @@ function bulkBar(){
     +'<button class="btn" style="margin-bottom:0" onclick="endSel()">選択モードを終了</button></div>';
 }
 function lgOptions(){return [...new Set([...allLeagues(),...editing.ls])].sort((a,b)=>a.localeCompare(b,'ja'));}
-function syncForm(){editing.name=$('f-name').value;editing.address=$('f-addr').value;editing.memo=$('f-memo').value;}
+function syncForm(){editing.name=$('f-name').value;editing.address=$('f-addr').value;editing.memo=$('f-memo').value;editing.capacity=$('f-cap').value;editing.turf=$('f-turf').value;editing.parking=$('f-park').value;editing.url=$('f-url').value;}
+function normCap(s){const d=nz(s).replace(/[^0-9]/g,'');return d&&+d>0?String(+d):'';}
+function normTurf(s){s=nz(s);return /天然/.test(s)?'天然':/人工|人口/.test(s)?'人工':'';}
+function normPark(s){s=nz(s);return /なし|無|×|^no|^false|^0$/.test(s)?'なし':/あり|有|○|〇|^yes|^true|^1$/.test(s)?'あり':'';}
+function normUrl(s){s=(s||'').trim();if(!s)return '';return /^https?:\/\//i.test(s)?s:'https://'+s;}
+function urlHtml(u){return u&&/^https?:\/\//i.test(u)?'<a href="'+esc(u)+'" target="_blank" rel="noopener" style="color:var(--accent)">'+esc(u)+'</a>':'未登録';}
+function opts(list,cur){return list.map(v=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+(v||'未設定')+'</option>').join('');}
+function metaHtml(f){const p=[];if(f.capacity)p.push('収容'+(+f.capacity).toLocaleString()+'人');if(f.turf)p.push(f.turf+'芝');if(f.parking)p.push('駐車場'+f.parking);return p.length?'<small class="lg">'+esc(p.join('・'))+'</small>':'';}
 function addLgFrom(s){(s||'').split(/[\/／、;；,]/).map(x=>x.trim()).filter(Boolean).forEach(l=>{if(!editing.ls.includes(l))editing.ls.push(l);});}
 
 const LG=[['J1',['J1']],['J2',['J2']],['J3',['J3']],['JFL',['JFL']],['関東サッカーリーグ',['関東サッカーリーグ','関東リーグ']]];
@@ -162,7 +172,7 @@ function listHtml(){
   list.forEach(f=>{const i=prefOf(f.address);(g[i]=g[i]||[]).push(f);});
   return Object.keys(g).map(Number).sort((a,b)=>(a<0?999:a)-(b<0?999:b)).map(i=>
     '<h2 class="pref">'+(i<0?'都道府県不明':PREFS[i])+'</h2>'
-    +g[i].slice().sort((x,y)=>x.name.localeCompare(y.name,'ja')).map(f=>'<button class="card item'+(selMode&&sel.has(f.id)?' sel':'')+'" onclick="'+(selMode?'toggleSel(\''+f.id+'\')':'go(\'detail\',\''+f.id+'\')')+'">'+(selMode?'<span class="ck">'+(sel.has(f.id)?'☑':'☐')+'</span>':'')+'<b>'+esc(f.name)+'</b><small>'+esc(f.address||'住所未登録')+'</small>'+(f.league?'<small class="lg">⚽ '+esc(f.league)+'</small>':'')+'</button>').join('')
+    +g[i].slice().sort((x,y)=>x.name.localeCompare(y.name,'ja')).map(f=>'<button class="card item'+(selMode&&sel.has(f.id)?' sel':'')+'" onclick="'+(selMode?'toggleSel(\''+f.id+'\')':'go(\'detail\',\''+f.id+'\')')+'">'+(selMode?'<span class="ck">'+(sel.has(f.id)?'☑':'☐')+'</span>':'')+'<b>'+esc(f.name)+'</b><small>'+esc(f.address||'住所未登録')+'</small>'+(f.league?'<small class="lg">⚽ '+esc(f.league)+'</small>':'')+metaHtml(f)+'</button>').join('')
   ).join('');
 }
 function parseCSV(t){
@@ -179,16 +189,17 @@ function parseCSV(t){
 }
 function importText(t){
   const rows=parseCSV(t||'').map(r=>r.map(x=>x.trim())).filter(r=>r.some(x=>x));
-  let ix={n:0,a:1,l:2,m:3};
+  let ix={n:0,a:1,l:2,c:3,t:4,p:5,u:6,m:7};
+  if(rows.length&&rows.every(r=>r.length<=4)&&!/^(名前|name|サッカー場|スタジアム)/i.test(rows[0][0]))ix={n:0,a:1,l:2,c:-1,t:-1,p:-1,u:-1,m:3};
   if(rows.length&&/^(名前|name|サッカー場|スタジアム)/i.test(rows[0][0])){
     const h=rows.shift();const find=re=>h.findIndex(x=>re.test(x));
-    ix={n:0,a:find(/住所|address/i),l:find(/リーグ|league/i),m:find(/メモ|備考|memo/i)};
+    ix={n:0,a:find(/住所|address/i),l:find(/リーグ|league/i),c:find(/収容|人数|capacity/i),t:find(/芝|turf/i),p:find(/駐車|parking/i),u:find(/url|サイト|リンク|ホームページ/i),m:find(/メモ|備考|memo/i)};
   }
   let added=0,skipped=0;
   rows.forEach(r=>{
-    const g=i=>i>=0?(r[i]||''):'',name=g(ix.n),address=g(ix.a),league=g(ix.l),memo=g(ix.m);
+    const g=i=>i>=0?(r[i]||''):'',name=g(ix.n),address=g(ix.a),league=g(ix.l),capacity=normCap(g(ix.c)),turf=normTurf(g(ix.t)),parking=normPark(g(ix.p)),url=normUrl(g(ix.u)),memo=g(ix.m);
     if(!name||fields.some(f=>f.name===name&&(f.address||'')===address)){skipped++;return;}
-    fields.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,address,league,memo});added++;
+    fields.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,address,league,capacity,turf,parking,url,memo});added++;
   });
   if(added)save();
   importMsg=rows.length?added+'件を登録しました'+(skipped?'（'+skipped+'件は重複または名前なしのため除外）':''):'登録できる行が見つかりませんでした';
