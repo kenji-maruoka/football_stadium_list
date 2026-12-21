@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>サッカー場ナビ</title>
+<meta name="claude:search" content="お気に入りのサッカー場を登録して都道府県ごとに北から順に一覧管理でき、都道府県や使用リーグで絞り込めるスマホ向けメモアプリ。サッカー場を選ぶと、現在地から目的地までのGoogleマップ経路を開けます。CSVファイルでの一括登録もできます。データは端末内に保存されます。">
+<style>
+:root{--bg:#f4f7f4;--card:#fff;--text:#16241a;--sub:#5d6f62;--line:#dbe4dc;--accent:#1f8a4c;--accent-t:#fff;--danger:#c0392b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1712;--card:#18231c;--text:#e9f1ea;--sub:#9db0a2;--line:#2a3a2f;--accent:#38b36a;--accent-t:#06150b;--danger:#ff7b6b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1712;--card:#18231c;--text:#e9f1ea;--sub:#9db0a2;--line:#2a3a2f;--accent:#38b36a;--accent-t:#06150b;--danger:#ff7b6b;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.5}
+#app{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 16px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+header h1{margin:0;flex:1;font-size:19px;overflow-wrap:anywhere}
+.back{background:none;border:0;color:var(--accent);font-size:16px;padding:8px 4px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.item{display:block;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.item b{display:block;font-size:17px}
+.item small{display:block;color:var(--sub);overflow-wrap:anywhere}
+.item small.lg{margin-top:2px}
+.btn{display:block;width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px;font-weight:600;text-align:center;text-decoration:none;cursor:pointer;margin-bottom:10px}
+.btn.primary{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
+.btn.danger{color:var(--danger)}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+label{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+input,textarea,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+textarea{min-height:90px;resize:vertical}
+.empty{text-align:center;color:var(--sub);padding:32px 8px}
+.k{font-size:12px;color:var(--sub);margin:0 0 2px}.v{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note{font-size:12px;color:var(--sub);margin-top:4px}
+.pref{font-size:13px;font-weight:600;color:var(--sub);margin:16px 4px 6px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:999px;padding:6px 12px;font-size:14px;margin:0 6px 6px 0;cursor:pointer}
+.chip.on{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
+.item.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ck{float:left;font-size:22px;line-height:1.2;margin-right:10px;color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const KEY='soccerFields.v1';
+let fields=[],view='menu',curId=null,editing=null,confirmDel=false,importMsg='',fPref='',fLeague='',fLeagueSel='',selMode=false,sel=new Set(),confirmBulk=false;
+try{fields=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(fields))fields=[];}catch(e){fields=[];}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(fields));}catch(e){}}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+function go(v,id){importMsg='';selMode=false;sel=new Set();confirmBulk=false;view=v;curId=id||null;confirmDel=false;editing=null;render();window.scrollTo(0,0);}
+function mapUrl(f){
+  const dest=f.name;
+  /* originを省略すると、Googleマップが現在地を出発地として使う */
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination='+encodeURIComponent(dest);
+}
+function render(){
+  const a=$('app');
+  if(view==='menu'){
+    a.innerHTML='<h1>⚽ サッカー場ナビ</h1><button class="btn primary" onclick="go(\'list\')">サッカー場一覧</button>';
+  }else if(view==='list'){
+    a.innerHTML='<header><button class="back" onclick="go(\'menu\')">‹ メニュー</button><h1>サッカー場一覧</h1></header>'
+      +filterHtml()+(selMode?bulkBar():'')+(fields.length?listHtml():'<div class="empty">まだ登録がありません。<br>下のボタンから追加してください。</div>')
+      +'<button class="btn primary" onclick="startEdit()">＋ サッカー場を追加</button>'
+      +'<button class="btn" onclick="go(\'import\')">📄 CSVから一括登録</button>';
+  }else if(view==='edit'){
+    const e=editing;
+    a.innerHTML='<header><button class="back" onclick="'+(e.id?'go(\'detail\',\''+e.id+'\')':'go(\'list\')')+'">‹ 戻る</button><h1>'+(e.id?'編集':'追加')+'</h1></header>'
+      +'<div class="card"><label for="f-name">名前（必須）</label><input id="f-name" value="'+esc(e.name)+'" placeholder="例：〇〇スポーツパーク">'
+      +'<label for="f-addr">住所（一覧の都道府県分類に使います）</label><input id="f-addr" value="'+esc(e.address)+'" placeholder="例：東京都〇〇区…">'
+      +'<p class="note">経路検索は、住所ではなく名前で行います。</p>'
+      +'<p class="k" style="margin-top:12px">使用リーグ（複数選択できます）</p><div>'+LGOPTS.map((l,i)=>'<button type="button" class="chip'+(lgOn(l)?' on':'')+'" onclick="toggleLg('+i+')">'+esc(l)+'</button>').join('')+'</div><p class="note">複数選択できます。上のリーグ以外は「その他」を選びます。</p>'
+      +'<label for="f-memo">メモ</label><textarea id="f-memo" placeholder="駐車場、更衣室など">'+esc(e.memo)+'</textarea></div>'
+      +'<button class="btn primary" onclick="commit()">保存</button>';
+  }else if(view==='import'){
+    a.innerHTML='<header><button class="back" onclick="go(\'list\')">‹ 一覧</button><h1>CSVから一括登録</h1></header>'
+      +(importMsg?'<div class="card"><b>'+esc(importMsg)+'</b></div>':'')
+      +'<div class="card"><p class="k">CSVの書き方（1行に1件）</p><pre style="margin:0 0 8px;overflow-x:auto;font-size:13px">名前,住所,使用リーグ,メモ\n〇〇スポーツパーク,東京都〇〇区1-2-3,U-12リーグ/社会人3部,"駐車場あり, 更衣室あり"</pre>'
+      +'<p class="note">列の順番は「名前,住所,使用リーグ,メモ」です。住所・使用リーグ・メモは省略できます（後ろの列だけ書く場合は、前の列を空にしておきます）。使用リーグが複数あるときは「/」で区切ります。1行目が「名前」で始まる見出し行があると、列名を読み取って順番を自動で合わせます（旧形式の「名前,住所,メモ」も読めます）。同じ名前・住所の行は登録しません。文字コードはUTF-8とShift_JIS（Excel保存）に対応しています。</p></div>'
+      +'<div class="card"><label for="f-csv">CSVファイルを選ぶ</label><input id="f-csv" type="file" accept=".csv,.txt,text/csv" onchange="importFile(this.files[0])">'
+      +'<label for="f-paste">または、ここに貼り付けて登録</label><textarea id="f-paste" placeholder="名前,住所,使用リーグ,メモ"></textarea></div>'
+      +'<button class="btn primary" onclick="importText($(\'f-paste\').value)">貼り付けた内容を登録</button>';
+  }else if(view==='detail'){
+    const f=fields.find(x=>x.id===curId);
+    if(!f){go('list');return;}
+    a.innerHTML='<header><button class="back" onclick="go(\'list\')">‹ 一覧</button><h1>'+esc(f.name)+'</h1></header>'
+      +'<div class="card"><p class="k">住所</p><p class="v">'+esc(f.address||'未登録')+'</p><p class="k">使用リーグ</p><p class="v">'+esc(f.league||'未登録')+'</p><p class="k">メモ</p><p class="v" style="margin:0">'+esc(f.memo||'なし')+'</p></div>'
+      +'<a class="btn primary" href="'+mapUrl(f)+'" target="_blank" rel="noopener">🗺 現在地からGoogleマップで経路を開く</a>'
+      +'<div class="row"><button class="btn" onclick="startEdit(\''+f.id+'\')">編集</button>'
+      +(confirmDel?'<button class="btn danger" onclick="del()">本当に削除</button>':'<button class="btn danger" onclick="confirmDel=true;render()">削除</button>')+'</div>';
+  }
+}
+function startEdit(id){
+  const f=id?fields.find(x=>x.id===id):null;
+  editing=f?{...f}:{id:null,name:'',address:'',league:'',memo:''};
+  editing.ls=leaguesOf(editing);
+  view='edit';render();window.scrollTo(0,0);
+}
+function commit(){
+  const name=$('f-name').value.trim();
+  if(!name){$('f-name').focus();$('f-name').placeholder='名前を入力してください';return;}
+  const d={name,address:$('f-addr').value.trim(),league:editing.ls.join(' / '),memo:$('f-memo').value.trim()};
+  if(editing.id){const i=fields.findIndex(x=>x.id===editing.id);fields[i]={...fields[i],...d};save();go('detail',editing.id);}
+  else{const id='f'+Date.now().toString(36);fields.push({id,...d});save();go('list');}
+}
+function del(){fields=fields.filter(x=>x.id!==curId);save();go('list');}
+const PREFS=['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+function prefOf(a){a=a||'';let best=-1,pos=1e9;PREFS.forEach((p,i)=>{const k=a.indexOf(p);if(k>=0&&k<pos){pos=k;best=i;}});return best;}
+function leaguesOf(f){return (f.league||'').split(/[\/／、;；]/).map(s=>s.trim()).filter(Boolean);}
+function allLeagues(){const s=new Set();fields.forEach(f=>leaguesOf(f).forEach(l=>s.add(l)));return [...s].sort((a,b)=>a.localeCompare(b,'ja'));}
+function filtered(){return fields.filter(f=>(!fPref||String(prefOf(f.address))===fPref)&&(!fLeagueSel||lgMatch(f,fLeagueSel)));}
+function setFilter(k,v){if(k==='p')fPref=v;else fLeagueSel=v;sel=new Set();confirmBulk=false;render();}
+function clearFilter(){fPref='';fLeague='';fLeagueSel='';sel=new Set();confirmBulk=false;render();}
+function setLeagueText(v){fLeague=v;sel=new Set();confirmBulk=false;render();const el=$('s-league');if(el){el.focus();const p=v.length;try{el.setSelectionRange(p,p);}catch(e){}}}
+function toggleSel(id){if(sel.has(id))sel.delete(id);else sel.add(id);confirmBulk=false;render();}
+function selAll(){filtered().forEach(f=>sel.add(f.id));confirmBulk=false;render();}
+function selNone(){sel=new Set();confirmBulk=false;render();}
+function endSel(){selMode=false;sel=new Set();confirmBulk=false;render();}
+function bulkDel(){fields=fields.filter(f=>!sel.has(f.id));save();endSel();}
+function bulkBar(){
+  const n=sel.size;
+  return '<div class="card"><p class="note" style="margin:0 0 8px"><b>'+n+'件</b>を選択中（タップで選択・解除）</p>'
+    +'<div class="row"><button class="btn" onclick="selAll()">表示中を全選択</button><button class="btn" onclick="selNone()">選択解除</button></div>'
+    +(confirmBulk?'<p class="v" style="margin:4px 0 8px">'+n+'件を削除します。元に戻せません。</p><div class="row"><button class="btn danger" onclick="bulkDel()">削除する</button><button class="btn" onclick="confirmBulk=false;render()">やめる</button></div>'
+      :'<button class="btn danger"'+(n?'':' disabled')+' onclick="confirmBulk=true;render()">選択した'+n+'件を削除</button>')
+    +'<button class="btn" style="margin-bottom:0" onclick="endSel()">選択モードを終了</button></div>';
+}
+function lgOptions(){return [...new Set([...allLeagues(),...editing.ls])].sort((a,b)=>a.localeCompare(b,'ja'));}
+function syncForm(){editing.name=$('f-name').value;editing.address=$('f-addr').value;editing.memo=$('f-memo').value;}
+function addLgFrom(s){(s||'').split(/[\/／、;；,]/).map(x=>x.trim()).filter(Boolean).forEach(l=>{if(!editing.ls.includes(l))editing.ls.push(l);});}
+
+const LG=[['J1',['J1']],['J2',['J2']],['J3',['J3']],['JFL',['JFL']],['関東サッカーリーグ',['関東サッカーリーグ','関東リーグ']]];
+const LGOPTS=[...LG.map(x=>x[0]),'その他'];
+function nz(s){return (s||'').normalize('NFKC').toLowerCase();}
+function segOpts(seg){return LG.filter(x=>x[1].some(a=>nz(seg).includes(nz(a)))).map(x=>x[0]);}
+function lgMatch(f,o){
+  if(o==='その他'){const ss=leaguesOf(f);return !ss.length||ss.some(s=>!segOpts(s).length);}
+  const k=LG.find(x=>x[0]===o);return !!k&&k[1].some(a=>nz(f.league).includes(nz(a)));
+}
+function lgOn(o){return o==='その他'?editing.ls.some(s=>!segOpts(s).length):editing.ls.some(s=>segOpts(s).includes(o));}
+function toggleLg(i){syncForm();const o=LGOPTS[i];if(lgOn(o))editing.ls=editing.ls.filter(s=>o==='その他'?segOpts(s).length>0:!segOpts(s).includes(o));else editing.ls=[...editing.ls,o];render();}
+function filterHtml(){
+  if(!fields.length)return '';
+  const ps=[...new Set(fields.map(f=>prefOf(f.address)))].sort((a,b)=>(a<0?999:a)-(b<0?999:b));
+  const ls=allLeagues();
+  
+  if(fPref&&!ps.map(String).includes(fPref))fPref='';
+  
+  const n=filtered().length;
+  return '<div class="card"><div class="row">'
+    +'<div style="flex:1;min-width:0"><label for="s-pref" style="margin-top:0">都道府県</label><select id="s-pref" onchange="setFilter(\'p\',this.value)"><option value="">すべて</option>'
+    +ps.map(i=>'<option value="'+i+'"'+(String(i)===fPref?' selected':'')+'>'+(i<0?'都道府県不明':PREFS[i])+'</option>').join('')+'</select></div>'
+    +'<div style="flex:1;min-width:0"><label for="s-league" style="margin-top:0">使用リーグ</label><select id="s-leaguesel" onchange="setFilter(\'l\',this.value)"><option value="">すべて</option>'
+    +LGOPTS.map(l=>'<option value="'+esc(l)+'"'+(l===fLeagueSel?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></div></div>'
+    
+    +'<p class="note">'+n+'件を表示'+(fPref||fLeague||fLeagueSel?' ・<button class="back" style="padding:0;font-size:12px" onclick="clearFilter()">条件をクリア</button>':'')+(selMode?'':' ・<button class="back" style="padding:0;font-size:12px" onclick="selMode=true;render()">まとめて削除</button>')+'</p></div>';
+}
+function listHtml(){
+  const g={},list=filtered();
+  if(!list.length)return '<div class="empty">条件に合うサッカー場がありません。</div>';
+  list.forEach(f=>{const i=prefOf(f.address);(g[i]=g[i]||[]).push(f);});
+  return Object.keys(g).map(Number).sort((a,b)=>(a<0?999:a)-(b<0?999:b)).map(i=>
+    '<h2 class="pref">'+(i<0?'都道府県不明':PREFS[i])+'</h2>'
+    +g[i].slice().sort((x,y)=>x.name.localeCompare(y.name,'ja')).map(f=>'<button class="card item'+(selMode&&sel.has(f.id)?' sel':'')+'" onclick="'+(selMode?'toggleSel(\''+f.id+'\')':'go(\'detail\',\''+f.id+'\')')+'">'+(selMode?'<span class="ck">'+(sel.has(f.id)?'☑':'☐')+'</span>':'')+'<b>'+esc(f.name)+'</b><small>'+esc(f.address||'住所未登録')+'</small>'+(f.league?'<small class="lg">⚽ '+esc(f.league)+'</small>':'')+'</button>').join('')
+  ).join('');
+}
+function parseCSV(t){
+  if(t.charCodeAt(0)===0xFEFF)t=t.slice(1);
+  const rows=[];let r=[],c='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"')q=true;
+    else if(ch===','){r.push(c);c='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);rows.push(r);r=[];c='';}
+    else c+=ch;}
+  if(c!==''||r.length){r.push(c);rows.push(r);}
+  return rows;
+}
+function importText(t){
+  const rows=parseCSV(t||'').map(r=>r.map(x=>x.trim())).filter(r=>r.some(x=>x));
+  let ix={n:0,a:1,l:2,m:3};
+  if(rows.length&&/^(名前|name|サッカー場|スタジアム)/i.test(rows[0][0])){
+    const h=rows.shift();const find=re=>h.findIndex(x=>re.test(x));
+    ix={n:0,a:find(/住所|address/i),l:find(/リーグ|league/i),m:find(/メモ|備考|memo/i)};
+  }
+  let added=0,skipped=0;
+  rows.forEach(r=>{
+    const g=i=>i>=0?(r[i]||''):'',name=g(ix.n),address=g(ix.a),league=g(ix.l),memo=g(ix.m);
+    if(!name||fields.some(f=>f.name===name&&(f.address||'')===address)){skipped++;return;}
+    fields.push({id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,address,league,memo});added++;
+  });
+  if(added)save();
+  importMsg=rows.length?added+'件を登録しました'+(skipped?'（'+skipped+'件は重複または名前なしのため除外）':''):'登録できる行が見つかりませんでした';
+  view='import';render();window.scrollTo(0,0);
+}
+function importFile(file){
+  if(!file)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const b=rd.result;let t;
+    try{t=new TextDecoder('utf-8',{fatal:true}).decode(b);}
+    catch(e){try{t=new TextDecoder('shift_jis').decode(b);}catch(e2){t=new TextDecoder().decode(b);}}
+    importText(t);
+  };
+  rd.onerror=()=>{importMsg='ファイルを読み込めませんでした';view='import';render();};
+  rd.readAsArrayBuffer(file);
+}
+render();
+</script>
+</body>
+</html>
