@@ -44,12 +44,12 @@ textarea{min-height:90px;resize:vertical}
 <div id="app"></div>
 <script>
 const KEY='soccerFields.v1';
-let fields=[],view='menu',curId=null,editing=null,confirmDel=false,importMsg='',fPref='',fLeague='',fLeagueSel='',selMode=false,sel=new Set(),confirmBulk=false;
+let fields=[],view='menu',curId=null,editing=null,confirmDel=false,importMsg='',exportMsg='',fPref='',fLeague='',fLeagueSel='',selMode=false,sel=new Set(),confirmBulk=false;
 try{fields=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(fields))fields=[];}catch(e){fields=[];}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(fields));}catch(e){}}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
-function go(v,id){importMsg='';selMode=false;sel=new Set();confirmBulk=false;view=v;curId=id||null;confirmDel=false;editing=null;render();window.scrollTo(0,0);}
+function go(v,id){importMsg='';exportMsg='';selMode=false;sel=new Set();confirmBulk=false;view=v;curId=id||null;confirmDel=false;editing=null;render();window.scrollTo(0,0);}
 function mapUrl(f){
   const dest=f.name;
   /* originを省略すると、Googleマップが現在地を出発地として使う */
@@ -63,7 +63,7 @@ function render(){
     a.innerHTML='<header><button class="back" onclick="go(\'menu\')">‹ メニュー</button><h1>サッカー場一覧</h1></header>'
       +filterHtml()+(selMode?bulkBar():'')+(fields.length?listHtml():'<div class="empty">まだ登録がありません。<br>下のボタンから追加してください。</div>')
       +'<button class="btn primary" onclick="startEdit()">＋ サッカー場を追加</button>'
-      +'<button class="btn" onclick="go(\'import\')">📄 CSVから一括登録</button>';
+      +'<button class="btn" onclick="go(\'import\')">📄 CSVから一括登録</button>'+(fields.length?'<button class="btn" onclick="go(\'export\')">📤 CSVにエクスポート</button>':'');
   }else if(view==='edit'){
     const e=editing;
     a.innerHTML='<header><button class="back" onclick="'+(e.id?'go(\'detail\',\''+e.id+'\')':'go(\'list\')')+'">‹ 戻る</button><h1>'+(e.id?'編集':'追加')+'</h1></header>'
@@ -84,6 +84,13 @@ function render(){
       +'<div class="card"><label for="f-csv">CSVファイルを選ぶ</label><input id="f-csv" type="file" accept=".csv,.txt,text/csv" onchange="importFile(this.files[0])">'
       +'<label for="f-paste">または、ここに貼り付けて登録</label><textarea id="f-paste" placeholder="名前,住所,使用リーグ,収容人数,芝,駐車場,URL,メモ"></textarea></div>'
       +'<button class="btn primary" onclick="importText($(\'f-paste\').value)">貼り付けた内容を登録</button>';
+  }else if(view==='export'){
+    a.innerHTML='<header><button class="back" onclick="go(\'list\')">‹ 一覧</button><h1>CSVエクスポート</h1></header>'
+      +(exportMsg?'<div class="card"><b>'+esc(exportMsg)+'</b></div>':'')
+      +'<div class="card"><p class="note" style="margin:0">'+fields.length+'件を、「名前,住所,使用リーグ,収容人数,芝,駐車場,URL,メモ」の形式で書き出します。このCSVは、そのまま「CSVから一括登録」で読み込めます。</p></div>'
+      +'<button class="btn primary" onclick="exportDl()">⬇ CSVをダウンロード</button>'
+      +'<button class="btn" onclick="exportCopy()">📋 内容をコピー</button>'
+      +'<label for="x-csv">CSVの内容</label><textarea id="x-csv" readonly style="min-height:200px;font-size:13px">'+esc(csvText())+'</textarea>';
   }else if(view==='detail'){
     const f=fields.find(x=>x.id===curId);
     if(!f){go('list');return;}
@@ -121,6 +128,28 @@ function selAll(){filtered().forEach(f=>sel.add(f.id));confirmBulk=false;render(
 function selNone(){sel=new Set();confirmBulk=false;render();}
 function endSel(){selMode=false;sel=new Set();confirmBulk=false;render();}
 function bulkDel(){fields=fields.filter(f=>!sel.has(f.id));save();endSel();}
+function csvCell(s){s=String(s==null?'':s);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+function csvText(){
+  const head=['名前','住所','使用リーグ','収容人数','芝','駐車場','URL','メモ'];
+  return [head,...fields.map(f=>[f.name,f.address,f.league,f.capacity,f.turf,f.parking,f.url,f.memo])].map(r=>r.map(csvCell).join(',')).join('\r\n');
+}
+function exportDl(){
+  try{
+    const d=new Date(),p=n=>String(n).padStart(2,'0');
+    const b=new Blob(['\uFEFF'+csvText()],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download='サッカー場一覧_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.csv';
+    document.body.appendChild(a);a.click();a.remove();
+    exportMsg='ダウンロードを開始しました。保存されない場合は、下の欄の内容をコピーしてください。';
+  }catch(e){exportMsg='ダウンロードできませんでした。下の欄の内容をコピーしてください。';}
+  render();
+}
+function exportCopy(){
+  const t=csvText();
+  const done=()=>{exportMsg='コピーしました。';render();};
+  const fb=()=>{const el=$('x-csv');el.focus();el.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}exportMsg=ok?'コピーしました。':'自動でコピーできませんでした。欄の内容を長押しして、コピーしてください。';render();};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,fb);else fb();
+}
 function bulkBar(){
   const n=sel.size;
   return '<div class="card"><p class="note" style="margin:0 0 8px"><b>'+n+'件</b>を選択中（タップで選択・解除）</p>'
